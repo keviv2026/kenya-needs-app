@@ -513,14 +513,35 @@ const primaryData = [
   {id:"p50",name:"Immanuel",status:"Single parent household, separated"}
 ];
 
-let metSet = new Set(JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'));
+let metSet = new Set();
 let pledges = JSON.parse(localStorage.getItem(PLEDGES_KEY) || '[]');
 let selected = new Set();
 let adminMode = false;
 let activeTab = 'secondary';
 
+async function loadMetFromSheets() {
+  try {
+    const res = await fetch(SHEETS_URL + '?action=getMet');
+    const data = await res.json();
+    if (data.success && data.metIds) {
+      const ids = data.metIds.split(',').filter(id => id.trim());
+      metSet = new Set(ids);
+    }
+  } catch (e) {
+    // Fall back to localStorage
+    metSet = new Set(JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'));
+  }
+}
+
 function saveMet() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify([...metSet]));
+  // Sync to Google Sheets
+  fetch(SHEETS_URL, {
+    method: 'POST',
+    mode: 'no-cors',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'updateMet', metIds: [...metSet].join(',') })
+  }).catch(() => {});
 }
 function savePledges() {
   localStorage.setItem(PLEDGES_KEY, JSON.stringify(pledges));
@@ -809,7 +830,8 @@ function exportCSV() {
   URL.revokeObjectURL(url);
 }
 
-render();
+// Load met status from Sheets on startup, then render
+loadMetFromSheets().then(() => render());
 </script>
 </body>
 </html>
